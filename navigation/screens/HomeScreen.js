@@ -1,5 +1,4 @@
-// src/screens/HomeScreen.js
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useCallback, useMemo } from 'react';
 import {
 	View,
 	FlatList,
@@ -14,6 +13,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchResults } from '../../components/redux/slices/resultSlice';
 import moment from 'moment';
+import LottieView from 'lottie-react-native'; // ✅ Lottie
 
 // Image imports
 import mini from '../../assets/tiles/minidisawar.png';
@@ -24,134 +24,150 @@ import ganesh from '../../assets/tiles/ganesh.png';
 import faridabad from '../../assets/tiles/faridabad.png';
 import desawar from '../../assets/tiles/deshwar.png';
 import gali from '../../assets/tiles/gali.png';
+
 import LiveIndicator from '../../components/LiveIndicator';
 import { setSelectedResult } from '../../components/redux/slices/selectedResultSlice';
 import Marquee from '../../components/marquee';
 
 const momentnow = moment().format('YYYY-MM-DD');
 
-const Item = ({ title, number, next_result, results }) => {
-	const [imageLoaded, setImageLoaded] = useState(false);
+// Map for images
+const imageMap = {
+	minidiswar: mini,
+	delhi: delhi,
+	gurgaon: gurgaon,
+	ganesh: ganesh,
+	faridabad: faridabad,
+	desawar: desawar,
+	gali: gali,
+	ghaziabad: ghaziabad,
+};
 
-	const name =
-		title === 'Minidiswar'
-			? mini
-			: title.toLowerCase().includes('delhi')
-			? delhi
-			: title.toLowerCase().includes('gurgaon')
-			? gurgaon
-			: title.toLowerCase().includes('ganesh')
-			? ganesh
-			: title.toLowerCase().includes('faridabad')
-			? faridabad
-			: title.toLowerCase().includes('desawar')
-			? desawar
-			: title.toLowerCase().includes('gali')
-			? gali
-			: title.toLowerCase().includes('ghaziabad')
-			? ghaziabad
-			: '';
+// Single item (memoized for performance)
+const Item = React.memo(({ title, next_result, results }) => {
+	const name = useMemo(() => {
+		if (!title) return '';
+		const key = title.toLowerCase();
+		for (let k in imageMap) {
+			if (key.includes(k)) {
+				return imageMap[k];
+			}
+		}
+		return ''; // fallback
+	}, [title]);
 
-	const result = title === 'Minidiswar' ? results[0] : results;
+	const result =
+		title === 'Minidiswar' ? results?.[results.length - 1] : results?.[0];
+
 	return (
 		<ImageBackground
 			style={styles.item}
 			source={name}
-			onLoadEnd={() => setImageLoaded(true)}
-			imageStyle={{ borderRadius: 10 }}>
+			imageStyle={{ borderRadius: 10, resizeMode: 'cover' }}>
 			<View style={styles.row}>
 				<Text style={styles.title}>{title}</Text>
 				{title === 'Minidiswar' && <LiveIndicator />}
 			</View>
 
-			{imageLoaded ? (
-				<>
-					<Text style={styles.number}>
-						{title === 'Minidiswar'
-							? result?.[result.length - 1]?.number ?? 'XX'
-							: result?.[0]?.number ?? 'XX'}
-					</Text>
+			<Text style={styles.number}>{result?.number ?? 'XX'}</Text>
+			<Text style={styles.time}>{result?.time ?? '--'}</Text>
 
-					<Text style={styles.time}>
-						{title === 'Minidiswar'
-							? result?.[result.length - 1]?.time ?? '--'
-							: result?.[0]?.time ?? '--'}
-					</Text>
-
-					<View style={styles.nextResultBox}>
-						<Text style={styles.nextResultText}>
-							Next Result: {next_result}
-						</Text>
-					</View>
-				</>
-			) : (
-				<View style={styles.loadingView}>
-					<ActivityIndicator
-						size='small'
-						color='#fff'
-					/>
-				</View>
-			)}
+			<View style={styles.nextResultBox}>
+				<Text style={styles.nextResultText}>Next Result: {next_result}</Text>
+			</View>
 		</ImageBackground>
-	);
-};
+	);	
+});
 
 const HomeScreen = () => {
 	const navigation = useNavigation();
 	const dispatch = useDispatch();
 	const { data, status } = useSelector((state) => state.results);
 
+	// Fetch results
 	useEffect(() => {
 		dispatch(fetchResults());
-
 		const interval = setInterval(() => {
 			dispatch(fetchResults());
-		}, 2000);
-
+		}, 15000); // every 15s
 		return () => clearInterval(interval);
-	}, []);
+	}, [dispatch]);
+
+	const handlePress = useCallback(
+		(item) => {
+			dispatch(
+				setSelectedResult({
+					title: item.categoryname,
+					item: item.result,
+					date: item.date,
+					mode: item.mode,
+					loadingg: false,
+				})
+			);
+			navigation.navigate('Results');
+		},
+		[dispatch, navigation]
+	);
+
+	const renderItem = useCallback(
+		({ item }) => (
+			<TouchableOpacity onPress={() => handlePress(item)}>
+				<Item
+					title={item.categoryname}
+					next_result={item.next_result}
+					results={
+						item.categoryname === 'Minidiswar'
+							? item.result
+									.filter((ite) => ite.date === momentnow)
+									.flatMap((it) => it.times)
+							: item.result
+					}
+				/>
+			</TouchableOpacity>
+		),
+		[handlePress]
+	);
 
 	return (
 		<SafeAreaProvider>
 			<SafeAreaView style={styles.container}>
 				<Marquee
 					text='Welcome to Minidiswar Results!'
-					duration={10000} // adjust speed
+					duration={10000}
 				/>
+
+				{status === 'loading' && (
+					<View style={styles.lottieOverlay}>
+						<LottieView
+							source={require('../../assets/animations/refresh.json')}
+							autoPlay
+							loop
+							style={{ width: 400, height: 400, position: 'absolute' }}
+						/>
+						<LottieView
+							source={require('../../assets/animations/confetti.json')}
+							autoPlay
+							loop
+							style={{ width: 1000, height: 1000, position: 'absolute' }}
+						/>
+					</View>
+				)}
+
 				<FlatList
 					data={data}
-					renderItem={({ item }) => (
-						<TouchableOpacity
-							onPress={() => {
-								dispatch(
-									setSelectedResult({
-										title: item.categoryname,
-										item: item.result,
-										date: item.date,
-										mode: item.mode,
-										loadingg: false,
-									})
-								);
-
-								navigation.navigate('Results'); // No
-							}}>
-							<Item
-								title={item.categoryname}
-								number={item.number}
-								next_result={item.next_result}
-								results={
-									item.categoryname === 'Minidiswar'
-										? item.result
-												.filter((ite) => ite.date === momentnow)
-												.map((it) => it.times)
-										: item.result
-								}
-							/>
-						</TouchableOpacity>
-					)}
+					renderItem={renderItem}
 					keyExtractor={(item) => item._id}
 					numColumns={2}
 					contentContainerStyle={{ paddingBottom: 30 }}
+					initialNumToRender={6}
+					windowSize={7}
+					removeClippedSubviews
+					maxToRenderPerBatch={6}
+					getItemLayout={(_, index) => ({
+						length: 166, // item height + margin
+						offset: 166 * index,
+						index,
+					})}
 				/>
 			</SafeAreaView>
 		</SafeAreaProvider>
@@ -161,10 +177,15 @@ const HomeScreen = () => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		justifyContent: 'center',
-		alignItems: 'center',
 		backgroundColor: '#f7d560',
 		padding: 10,
+		justifyContent: 'center',
+		alignItems: 'center',
+	},
+	lottieWrapper: {
+		alignItems: 'center',
+		justifyContent: 'center',
+		marginVertical: 10,
 	},
 	item: {
 		padding: 10,
@@ -208,16 +229,12 @@ const styles = StyleSheet.create({
 		fontWeight: 'bold',
 		textAlign: 'center',
 	},
-	loadingView: {
-		flex: 1,
+	lottieOverlay: {
+		...StyleSheet.absoluteFillObject, // full screen overlay
+		backgroundColor: 'rgba(0, 0, 0, 0.43)', // dim background
 		justifyContent: 'center',
 		alignItems: 'center',
-	},
-	loadingScreen: {
-		flex: 1,
-		justifyContent: 'center',
-		alignItems: 'center',
-		backgroundColor: '#fff',
+		zIndex: 999, // keep it on top
 	},
 });
 
