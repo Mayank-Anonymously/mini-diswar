@@ -18,7 +18,7 @@ import FetchResultsWithDate from '../../utils/Apicall/FetchResultsWithDate';
 
 const ResultsScreen = () => {
 	const selected = useSelector((state) => state.selectedResult.selected);
-	console.log(selected);
+
 	const [show, setShow] = useState(false);
 	const [calendarDate, setDate] = useState(new Date());
 	const [data, setData] = useState([]);
@@ -49,7 +49,7 @@ const ResultsScreen = () => {
 	const currentDate = selectedMoment !== '' ? selectedMoment : defaultMoment;
 
 	return (
-		<View style={{ flex: 1, backgroundColor: '#f7d560' }}>
+		<View style={{ flex: 1, backgroundColor: '#01796F' }}>
 			<View style={styles.header}>
 				<Text style={styles.title}>{title}</Text>
 				<Pressable onPress={() => setShow(true)}>
@@ -164,6 +164,7 @@ const styles = StyleSheet.create({
 	title: {
 		fontSize: 25,
 		fontWeight: 'bold',
+		color: 'white',
 	},
 	header: {
 		flexDirection: 'row',
@@ -182,7 +183,6 @@ const styles = StyleSheet.create({
 	resultBox: {
 		marginHorizontal: 20,
 		padding: 10,
-		borderRadius: 10,
 	},
 	resultHeader: {
 		flexDirection: 'row',
@@ -194,16 +194,16 @@ const styles = StyleSheet.create({
 		textAlign: 'center',
 		fontSize: 18,
 		fontWeight: 'bold',
+		color: 'white',
 	},
 	resultRow: {
 		flexDirection: 'row',
 		justifyContent: 'space-around',
-		marginTop: 10,
+
 		borderBottomWidth: 1,
 		borderBottomColor: 'whitesmoke',
-		margin: 10,
+
 		backgroundColor: 'white',
-		borderRadius: 10,
 		padding: 10,
 	},
 	resultText: {

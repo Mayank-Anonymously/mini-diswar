@@ -76,7 +76,7 @@ const Item = React.memo(({ title, next_result, results }) => {
 				<Text style={styles.nextResultText}>Next Result: {next_result}</Text>
 			</View>
 		</ImageBackground>
-	);	
+	);
 });
 
 const HomeScreen = () => {
@@ -139,12 +139,6 @@ const HomeScreen = () => {
 				{status === 'loading' && (
 					<View style={styles.lottieOverlay}>
 						<LottieView
-							source={require('../../assets/animations/refresh.json')}
-							autoPlay
-							loop
-							style={{ width: 400, height: 400, position: 'absolute' }}
-						/>
-						<LottieView
 							source={require('../../assets/animations/confetti.json')}
 							autoPlay
 							loop
@@ -177,7 +171,7 @@ const HomeScreen = () => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: '#f7d560',
+		backgroundColor: '#01796F',
 		padding: 10,
 		justifyContent: 'center',
 		alignItems: 'center',
