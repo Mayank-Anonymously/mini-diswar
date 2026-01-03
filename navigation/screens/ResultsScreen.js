@@ -15,6 +15,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import moment from 'moment';
 import { useSelector } from 'react-redux';
 import FetchResultsWithDate from '../../utils/Apicall/FetchResultsWithDate';
+import { roundTimeToSlot } from '../../utils/roundTimeToSlot';
+import { getNextIntervalTime } from '../../utils/getNextIntervalTime';
 
 const ResultsScreen = () => {
 	const selected = useSelector((state) => state.selectedResult.selected);
@@ -71,54 +73,128 @@ const ResultsScreen = () => {
 						<Text style={styles.resultHeaderText}>Number</Text>
 					</View>
 
-					{title === 'Minidiswar' ? (
-						<ScrollView style={{ marginTop: 10 }}>
-							{data?.map((itex, idx) => (
-								<View
-									key={idx}
-									style={{ marginBottom: 120 }}>
-									{itex.result
-										.filter(
-											(i) => i.date === moment(currentDate).format('YYYY-MM-DD')
-										)
-										.map((resItem, resIdx) => (
-											<View key={resIdx}>
-												{resItem.times.map((timeItem, timeIdx) => (
-													<View
-														key={timeIdx}
-														style={styles.resultRow}>
-														<Text style={styles.resultText}>
-															{timeItem.time}
-														</Text>
-														<Text style={styles.resultText}>
-															{timeItem.number}
-														</Text>
-													</View>
-												))}
-											</View>
-										))}
-								</View>
-							))}
-						</ScrollView>
-					) : (
-						<ScrollView style={{ marginTop: 10 }}>
-							{data?.map((itex, idx) => (
-								<View
-									key={idx}
-									style={{ marginBottom: 120 }}>
-									{itex.result?.map((resItem, resIdx) => (
+					{title === 'Minidiswar' ? (() => {
+						// Process and round all Minidiswar times to 15-minute intervals
+						const uniqueByTime = new Map();
+						const today = moment(currentDate).format('YYYY-MM-DD');
+
+						// Collect all time entries and round them to 15-minute slots
+						data?.forEach((itex) => {
+							itex.result
+								?.filter((i) => i.date === today)
+								?.forEach((resItem) => {
+									resItem.times?.forEach((timeItem) => {
+										if (!timeItem?.time || timeItem.number == null) return;
+
+										const roundedTime = roundTimeToSlot(timeItem.time);
+										if (!roundedTime) return;
+
+										// Use rounded time as unique key
+										const timeKey = roundedTime
+											.trim()
+											.replace(/\s+/g, '')
+											.toUpperCase();
+
+										// Keep the most recent entry for each time slot
+										uniqueByTime.set(timeKey, {
+											time: roundedTime.trim(),
+											number: timeItem.number,
+										});
+									});
+								});
+						});
+
+						// Convert to array and sort by time (descending - newest first)
+						const parseTimeToMinutes = (timeStr) => {
+							if (!timeStr) return 0;
+							const hasAMPM = /AM|PM/i.test(timeStr);
+							let hours, minutes;
+							
+							if (hasAMPM) {
+								const parts = timeStr.trim().split(/\s+/);
+								if (parts.length < 2) return 0;
+								const timePart = parts[0];
+								const period = parts[1].toUpperCase();
+								const [h, m] = timePart.split(':');
+								hours = parseInt(h, 10);
+								minutes = parseInt(m || '0', 10);
+								if (period === 'PM' && hours !== 12) hours += 12;
+								else if (period === 'AM' && hours === 12) hours = 0;
+							} else {
+								const [h, m] = timeStr.split(':');
+								hours = parseInt(h, 10);
+								minutes = parseInt(m || '0', 10);
+							}
+							
+							if (isNaN(hours) || isNaN(minutes)) return 0;
+							return hours * 60 + minutes;
+						};
+
+						const sortedData = Array.from(uniqueByTime.values()).sort((a, b) => {
+							return parseTimeToMinutes(b.time) - parseTimeToMinutes(a.time); // Descending order
+						});
+
+						// Console log table data that shows in ResultsScreen
+						console.log('📊 [ResultsScreen] Table Data:', {
+							timestamp: new Date().toISOString(),
+							title: title,
+							date: today,
+							tableData: sortedData,
+						});
+
+						return (
+							<ScrollView style={{ marginTop: 10 }}>
+								{sortedData.map((item, idx) => (
+									<View
+										key={idx}
+										style={styles.resultRow}>
+										<Text style={styles.resultText}>
+											{item.time}
+										</Text>
+										<Text style={styles.resultText}>
+											{item.number}
+										</Text>
+									</View>
+								))}
+							</ScrollView>
+						);
+					})() : (
+						(() => {
+							// Prepare table data for other categories
+							const tableData = [];
+							data?.forEach((itex) => {
+								itex.result?.forEach((resItem) => {
+									tableData.push({
+										time: mode === 'scraper' ? resItem.date : resItem.time,
+										number: resItem.number,
+									});
+								});
+							});
+
+							// Console log table data that shows in ResultsScreen
+							console.log('📊 [ResultsScreen] Table Data:', {
+								timestamp: new Date().toISOString(),
+								title: title,
+								tableData: tableData,
+							});
+
+							return (
+								<ScrollView style={{ marginTop: 10 }}>
+									{tableData.map((item, idx) => (
 										<View
-											key={resIdx}
+											key={idx}
 											style={styles.resultRow}>
 											<Text style={styles.resultText}>
-												{mode === 'scraper' ? resItem.date : resItem.time}
+												{item.time}
 											</Text>
-											<Text style={styles.resultText}>{resItem.number}</Text>
+											<Text style={styles.resultText}>
+												{item.number}
+											</Text>
 										</View>
 									))}
-								</View>
-							))}
-						</ScrollView>
+								</ScrollView>
+							);
+						})()
 					)}
 
 					{Platform.OS === 'android' && show && (
