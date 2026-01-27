@@ -1,14 +1,9 @@
 // utils/Apicall/fetchallresults.js
-import axios from 'axios';
-import { HOST } from '../static';
+import httpClient from '../httpClient';
 
 export const fetchallapi = async () => {
 	try {
-		const response = await axios.get(`${HOST}/fetch-result-direct`, {
-			headers: {
-				'Content-Type': 'application/json',
-			},
-		});
+		const response = await httpClient.get('/fetch-result-direct');
 		return response.data.data; // return the data to be used in Redux
 	} catch (error) {
 		console.error('Error in fetchallapi:', error);

@@ -47,32 +47,15 @@ const imageMap = {
 };
 
 // Helper function to parse time string to minutes for comparison
+// Helper function to parse time string to minutes for comparison
 const parseTimeToMinutes = (timeStr) => {
 	if (!timeStr) return null;
-	
 	try {
-		const hasAMPM = /AM|PM/i.test(timeStr);
-		let hours, minutes;
-		
-		if (hasAMPM) {
-			const parts = timeStr.trim().split(/\s+/);
-			if (parts.length < 2) return null;
-			const timePart = parts[0];
-			const period = parts[1].toUpperCase();
-			const [hoursStr, minutesStr] = timePart.split(':');
-			hours = parseInt(hoursStr, 10);
-			minutes = parseInt(minutesStr || '0', 10);
-			
-			if (period === 'PM' && hours !== 12) hours += 12;
-			else if (period === 'AM' && hours === 12) hours = 0;
-		} else {
-			const [hoursStr, minutesStr] = timeStr.split(':');
-			hours = parseInt(hoursStr, 10);
-			minutes = parseInt(minutesStr || '0', 10);
-		}
-		
-		if (isNaN(hours) || isNaN(minutes)) return null;
-		return hours * 60 + minutes;
+		// Use moment for flexible parsing (handles various formats)
+		const timeFormat = timeStr.match(/AM|PM/i) ? 'h:mm A' : 'H:mm';
+		const m = moment(timeStr, timeFormat);
+		if (!m.isValid()) return null;
+		return m.hours() * 60 + m.minutes();
 	} catch (error) {
 		return null;
 	}
@@ -95,20 +78,20 @@ const getCurrentSlotTime = () => {
 	const now = new Date();
 	const hours = now.getHours();
 	const minutes = now.getMinutes();
-	
+
 	// Round DOWN to 15-minute slot (00, 15, 30, 45)
 	const slotMinutes = Math.floor(minutes / 15) * 15;
-	
+
 	// Format as "HH:MM AM/PM"
 	const period = hours >= 12 ? 'PM' : 'AM';
 	let displayHours = hours;
-	
+
 	if (hours === 0) {
 		displayHours = 12; // 12 AM
 	} else if (hours > 12) {
 		displayHours = hours - 12;
 	}
-	
+
 	const formattedMinutes = String(slotMinutes).padStart(2, '0');
 	return `${displayHours}:${formattedMinutes} ${period}`;
 };
@@ -118,21 +101,21 @@ const getCurrentSlotTimeInMinutes = () => {
 	const now = new Date();
 	const hours = now.getHours();
 	const minutes = now.getMinutes();
-	
+
 	// Round DOWN to 15-minute slot
 	const slotMinutes = Math.floor(minutes / 15) * 15;
-	
+
 	return hours * 60 + slotMinutes;
 };
 
 // Helper function to calculate next result time (current time + 15 minutes)
 const calculateNextResultTime = (currentTimeStr) => {
 	if (!currentTimeStr) return '';
-	
+
 	try {
 		const hasAMPM = /AM|PM/i.test(currentTimeStr);
 		let hours, minutes;
-		
+
 		if (hasAMPM) {
 			const parts = currentTimeStr.trim().split(/\s+/);
 			if (parts.length < 2) return '';
@@ -141,7 +124,7 @@ const calculateNextResultTime = (currentTimeStr) => {
 			const [hoursStr, minutesStr] = timePart.split(':');
 			hours = parseInt(hoursStr, 10);
 			minutes = parseInt(minutesStr || '0', 10);
-			
+
 			if (period === 'PM' && hours !== 12) hours += 12;
 			else if (period === 'AM' && hours === 12) hours = 0;
 		} else {
@@ -149,14 +132,14 @@ const calculateNextResultTime = (currentTimeStr) => {
 			hours = parseInt(hoursStr, 10);
 			minutes = parseInt(minutesStr || '0', 10);
 		}
-		
+
 		if (isNaN(hours) || isNaN(minutes)) return '';
-		
+
 		// Add 15 minutes
 		let totalMinutes = hours * 60 + minutes + 15;
 		let nextHours = Math.floor(totalMinutes / 60) % 24;
 		let nextMinutes = totalMinutes % 60;
-		
+
 		// Format back
 		if (hasAMPM) {
 			const period = nextHours >= 12 ? 'PM' : 'AM';
@@ -192,14 +175,14 @@ const Item = React.memo(({ title, next_result, results }) => {
 			if (results && Array.isArray(results) && results.length > 0) {
 				const currentTimeMinutes = getCurrentTimeInMinutes();
 				const currentSlotMinutes = getCurrentSlotTimeInMinutes();
-				
+
 				// STRICT filtering: only show numbers if current time has PASSED the result time
 				const validResults = results.filter((item) => {
 					const itemMinutes = parseTimeToMinutes(item.time);
 					// Only show if current time is >= result time (strict comparison)
 					return itemMinutes !== null && currentTimeMinutes >= itemMinutes;
 				});
-				
+
 				if (validResults.length > 0) {
 					// Priority: Show number for current slot, if not available show previous slot
 					// Example: At 3:15 PM, show 3:15 PM number if available, else show 3:00 PM number
@@ -207,9 +190,9 @@ const Item = React.memo(({ title, next_result, results }) => {
 						const itemMinutes = parseTimeToMinutes(item.time);
 						return itemMinutes !== null && itemMinutes === currentSlotMinutes;
 					});
-					
+
 					const topResult = currentSlotResult || validResults[0];
-					
+
 					if (topResult && topResult.time && topResult.number !== undefined) {
 						return {
 							time: topResult.time,
@@ -255,12 +238,12 @@ const Item = React.memo(({ title, next_result, results }) => {
 	// Custom comparison: only re-render if title, next_result, or results actually changed
 	if (prevProps.title !== nextProps.title) return false;
 	if (prevProps.next_result !== nextProps.next_result) return false;
-	
+
 	// For Minidiswar, check if results changed
 	if (prevProps.title === 'Minidiswar' && nextProps.title === 'Minidiswar') {
 		const prevTop = prevProps.results?.[0];
 		const nextTop = nextProps.results?.[0];
-		
+
 		// Re-render if top result changed (time or number)
 		if (!prevTop && !nextTop) return true; // Both null, no change
 		if (!prevTop || !nextTop) return false; // One is null, change detected
@@ -268,7 +251,7 @@ const Item = React.memo(({ title, next_result, results }) => {
 		if (prevTop.number !== nextTop.number) return false; // Number changed
 		return true; // No change
 	}
-	
+
 	// For other items, simple comparison
 	return prevProps.results === nextProps.results;
 });
@@ -278,7 +261,7 @@ const HomeScreen = () => {
 	const dispatch = useDispatch();
 	const { data, status } = useSelector((state) => state.results);
 	const momentnow = moment().format('YYYY-MM-DD');
-	
+
 	// State to force re-render every minute for time-based filtering
 	const [currentMinute, setCurrentMinute] = React.useState(new Date().getMinutes());
 
@@ -287,13 +270,13 @@ const HomeScreen = () => {
 		const interval = setInterval(() => {
 			setCurrentMinute(new Date().getMinutes());
 		}, 60000); // Update every minute
-		
+
 		return () => clearInterval(interval);
 	}, []);
-	
+
 	// State for Minidiswar data from specific API
 	const [minidiswarData, setMinidiswarData] = React.useState(null);
-	
+
 	// Create a unique key from data to force FlatList updates
 	// This ensures Minidiswar data updates when new data arrives
 	const dataKey = useMemo(() => {
@@ -304,12 +287,12 @@ const HomeScreen = () => {
 				.flatMap((it) => it.times || []);
 			if (todayResults.length > 0) {
 				const latest = todayResults[todayResults.length - 1];
-				return `minidiswar-${latest?.time}-${latest?.number}`;
+				return `minidiswar-${latest?.time}-${latest?.number}-${currentMinute}`;
 			}
 		}
-		
+
 		// Fallback to regular data
-		if (!data || data.length === 0) return 'empty';
+		if (!data || data.length === 0) return `empty-${currentMinute}`;
 		const minidiswarItem = data.find(item => item.categoryname === 'Minidiswar');
 		if (minidiswarItem && minidiswarItem.result) {
 			// Create key from latest result time and number
@@ -318,45 +301,45 @@ const HomeScreen = () => {
 				.flatMap((it) => it.times || []);
 			if (todayResults.length > 0) {
 				const latest = todayResults[todayResults.length - 1];
-				return `${latest?.time}-${latest?.number}`;
+				return `${latest?.time}-${latest?.number}-${currentMinute}`;
 			}
 		}
-		return JSON.stringify(data.map(item => item._id));
-	}, [data, momentnow, minidiswarData]);
+		return JSON.stringify(data.map(item => item._id)) + `-${currentMinute}`;
+	}, [data, momentnow, minidiswarData, currentMinute]);
 
 	// Process Minidiswar data for box display
 	// Logic: Show number for current 15-minute slot, if not available show previous slot's number
 	const minidiswarBoxData = useMemo(() => {
 		let topResult = null;
 		let nextResultTime = '--';
-		
+
 		// Try API data first, then fallback to Redux data
 		const apiData = minidiswarData;
 		const reduxData = data?.find(item => item.categoryname === 'Minidiswar')?.result;
 		const today = momentnow;
 		const currentTimeMinutes = getCurrentTimeInMinutes();
 		const currentSlotMinutes = getCurrentSlotTimeInMinutes();
-		
+
 		// Extract times array from the correct structure
 		// API structure: [{ categoryname: "Minidiswar", result: [{ date: "2025-12-01", times: [...] }] }]
 		// Redux structure: [{ date: "2025-12-01", times: [...] }]
-		
+
 		let timesArray = [];
-		
+
 		if (apiData && Array.isArray(apiData) && apiData.length > 0) {
 			// Find Minidiswar category object
-			const minidiswarCategory = apiData.find(item => 
+			const minidiswarCategory = apiData.find(item =>
 				item && item.categoryname === 'Minidiswar'
 			);
-			
+
 			if (minidiswarCategory && minidiswarCategory.result && Array.isArray(minidiswarCategory.result)) {
 				// Find today's result in the result array
 				const todayResult = minidiswarCategory.result.find(resItem => {
 					const itemDate = resItem.date || resItem.Date || resItem.DATE;
-					return itemDate === today || 
-					       moment(itemDate).format('YYYY-MM-DD') === today;
+					return itemDate === today ||
+						moment(itemDate).format('YYYY-MM-DD') === today;
 				});
-				
+
 				if (todayResult && todayResult.times && Array.isArray(todayResult.times)) {
 					timesArray = todayResult.times;
 				} else {
@@ -371,10 +354,10 @@ const HomeScreen = () => {
 			// Redux structure: [{ date: "2025-12-01", times: [...] }]
 			const todayResult = reduxData.find(resItem => {
 				const itemDate = resItem.date || resItem.Date || resItem.DATE;
-				return itemDate === today || 
-				       moment(itemDate).format('YYYY-MM-DD') === today;
+				return itemDate === today ||
+					moment(itemDate).format('YYYY-MM-DD') === today;
 			});
-			
+
 			if (todayResult && todayResult.times && Array.isArray(todayResult.times)) {
 				timesArray = todayResult.times;
 			} else {
@@ -385,26 +368,26 @@ const HomeScreen = () => {
 				}
 			}
 		}
-		
+
 		// Process times array
 		if (timesArray && timesArray.length > 0) {
 			const uniqueByTime = new Map();
-			
+
 			timesArray.forEach((timeItem) => {
 				const time = timeItem.time || timeItem.Time || timeItem.TIME || timeItem.timeStr;
-				const number = timeItem.number !== undefined ? timeItem.number : 
-				              (timeItem.Number !== undefined ? timeItem.Number : 
-				               (timeItem.NUMBER !== undefined ? timeItem.NUMBER : null));
-				
+				const number = timeItem.number !== undefined ? timeItem.number :
+					(timeItem.Number !== undefined ? timeItem.Number :
+						(timeItem.NUMBER !== undefined ? timeItem.NUMBER : null));
+
 				if (!time || number == null || number === undefined) {
 					return;
 				}
-				
+
 				const roundedTime = roundTimeToSlot(time);
 				if (!roundedTime) {
 					return;
 				}
-				
+
 				// STRICT filtering: only show if current time has PASSED the result time
 				// A 3:00 PM number should only show at 3:00 PM or later, NOT at 2:57 PM
 				const roundedTimeMinutes = parseTimeToMinutes(roundedTime);
@@ -412,18 +395,18 @@ const HomeScreen = () => {
 					// Current time has NOT reached this time slot yet - skip it
 					return;
 				}
-				
+
 				const timeKey = roundedTime
 					.trim()
 					.replace(/\s+/g, '')
 					.toUpperCase();
-				
+
 				uniqueByTime.set(timeKey, {
 					time: roundedTime.trim(),
 					number: String(number),
 				});
 			});
-			
+
 			// Get all valid results (past/current times only)
 			const allValidResults = Array.from(uniqueByTime.values())
 				.filter((item) => {
@@ -436,7 +419,7 @@ const HomeScreen = () => {
 					const bMinutes = parseTimeToMinutes(b.time);
 					return (bMinutes || 0) - (aMinutes || 0); // Descending (newest first)
 				});
-			
+
 			// Priority logic: Show number for current slot, if not available show previous slot
 			// Example: At 3:15 PM, show 3:15 PM number if available, else show 3:00 PM number
 			if (allValidResults.length > 0) {
@@ -445,7 +428,7 @@ const HomeScreen = () => {
 					const itemMinutes = parseTimeToMinutes(item.time);
 					return itemMinutes !== null && itemMinutes === currentSlotMinutes;
 				});
-				
+
 				if (currentSlotResult) {
 					// Current slot has a number - use it
 					topResult = currentSlotResult;
@@ -454,11 +437,11 @@ const HomeScreen = () => {
 					// This will be the previous slot's number (since results are sorted descending)
 					topResult = allValidResults[0];
 				}
-				
+
 				nextResultTime = topResult ? calculateNextResultTime(topResult.time) : '--';
 			}
 		}
-		
+
 		return { topResult, nextResultTime };
 	}, [minidiswarData, data, momentnow, currentMinute]);
 
@@ -466,12 +449,12 @@ const HomeScreen = () => {
 	useEffect(() => {
 		let timeoutId;
 		let intervalId;
-		
+
 		const fetchMinidiswar = async () => {
 			try {
 				const result = await fetchMinidiswarData(momentnow);
 				let mappedData = null;
-				
+
 				if (result) {
 					if (Array.isArray(result) && result.length > 0) {
 						mappedData = result;
@@ -480,7 +463,7 @@ const HomeScreen = () => {
 					} else if (typeof result === 'object') {
 						mappedData = result.result || result.data || [];
 					}
-					
+
 					if (mappedData && Array.isArray(mappedData) && mappedData.length > 0) {
 						setMinidiswarData(mappedData);
 					} else {
@@ -493,60 +476,60 @@ const HomeScreen = () => {
 				setMinidiswarData([]);
 			}
 		};
-		
+
 		const scheduleNextFetch = () => {
 			// Calculate time until next 15-minute interval
 			const msUntilNext = getNextIntervalTime();
-			
+
 			// Schedule fetch at the next interval
 			timeoutId = setTimeout(() => {
 				fetchMinidiswar();
-				
+
 				// After first fetch, set up recurring interval for every 15 minutes
 				intervalId = setInterval(() => {
 					fetchMinidiswar();
 				}, 900000); // 15 minutes = 900000ms
 			}, msUntilNext);
 		};
-		
+
 		// Initial fetch
 		fetchMinidiswar();
-		
+
 		// Schedule next fetch at the next 15-minute interval
 		scheduleNextFetch();
-		
+
 		return () => {
 			if (timeoutId) clearTimeout(timeoutId);
 			if (intervalId) clearInterval(intervalId);
 		};
 	}, [momentnow]);
-	
+
 	// Fetch other results at exact 15-minute intervals (1:15, 1:30, 1:45, 2:00, etc.)
 	useEffect(() => {
 		let timeoutId;
 		let intervalId;
-		
+
 		const scheduleNextFetch = () => {
 			// Calculate time until next 15-minute interval
 			const msUntilNext = getNextIntervalTime();
-			
+
 			// Schedule fetch at the next interval (background update - no loading)
 			timeoutId = setTimeout(() => {
 				dispatch(fetchResults(true)); // true = background update
-				
+
 				// After first fetch, set up recurring interval for every 15 minutes
 				intervalId = setInterval(() => {
 					dispatch(fetchResults(true)); // true = background update
 				}, 900000); // 15 minutes = 900000ms
 			}, msUntilNext);
 		};
-		
+
 		// Initial fetch (show loading only on first load)
 		dispatch(fetchResults(false));
-		
+
 		// Schedule next fetch at the next 15-minute interval
 		scheduleNextFetch();
-		
+
 		return () => {
 			if (timeoutId) clearTimeout(timeoutId);
 			if (intervalId) clearInterval(intervalId);
@@ -580,15 +563,15 @@ const HomeScreen = () => {
 					result: minidiswarData,
 				};
 			}
-			
+
 			// Process Minidiswar data with 15-minute time slots - same logic as ResultsScreen table
 			let processedResults = itemToProcess.result;
-			
+
 			if (item.categoryname === 'Minidiswar') {
 				const uniqueByTime = new Map();
 				const today = momentnow;
 				const currentTimeMinutes = getCurrentTimeInMinutes();
-				
+
 				// Process data exactly like ResultsScreen does
 				if (itemToProcess.result && Array.isArray(itemToProcess.result)) {
 					itemToProcess.result
@@ -597,10 +580,10 @@ const HomeScreen = () => {
 							if (resItem && resItem.times && Array.isArray(resItem.times)) {
 								resItem.times.forEach((timeItem) => {
 									if (!timeItem?.time || timeItem.number == null || timeItem.number === undefined) return;
-									
+
 									const roundedTime = roundTimeToSlot(timeItem.time);
 									if (!roundedTime) return;
-									
+
 									// STRICT filtering: only show if current time has PASSED the result time
 									// A 3:00 PM number should only show at 3:00 PM or later, NOT at 2:57 PM
 									const roundedTimeMinutes = parseTimeToMinutes(roundedTime);
@@ -608,13 +591,13 @@ const HomeScreen = () => {
 										// Current time has NOT reached this time slot yet - skip it
 										return;
 									}
-									
+
 									// Use rounded time as unique key
 									const timeKey = roundedTime
 										.trim()
 										.replace(/\s+/g, '')
 										.toUpperCase();
-									
+
 									// Keep the most recent entry for each time slot
 									// Process in order so last one wins (most recent)
 									uniqueByTime.set(timeKey, {
@@ -625,7 +608,7 @@ const HomeScreen = () => {
 							}
 						});
 				}
-				
+
 				// Convert to array and sort by time (descending - newest first)
 				// STRICT filtering: only show if current time >= result time
 				const allValidResults = Array.from(uniqueByTime.values())
@@ -639,7 +622,7 @@ const HomeScreen = () => {
 						const bMinutes = parseTimeToMinutes(b.time);
 						return (bMinutes || 0) - (aMinutes || 0); // Descending order (newest first)
 					});
-				
+
 				// Priority logic: Show number for current slot, if not available show previous slot
 				// Example: At 3:15 PM, show 3:15 PM number if available, else show 3:00 PM number
 				if (allValidResults.length > 0) {
@@ -647,30 +630,30 @@ const HomeScreen = () => {
 						const itemMinutes = parseTimeToMinutes(item.time);
 						return itemMinutes !== null && itemMinutes === currentSlotMinutes;
 					});
-					
+
 					// Use current slot number if available, otherwise use most recent (previous slot)
 					processedResults = currentSlotResult ? [currentSlotResult, ...allValidResults.filter(r => r !== currentSlotResult)] : allValidResults;
 				} else {
 					processedResults = [];
 				}
 			}
-			
+
 			// Ensure we always pass valid processed results
-			const finalResults = processedResults && processedResults.length > 0 
-				? processedResults 
+			const finalResults = processedResults && processedResults.length > 0
+				? processedResults
 				: (item.result || []);
-			
+
 			return (
 				<TouchableOpacity onPress={() => handlePress(itemToProcess)}>
-				<Item
-					title={item.categoryname}
-					next_result={item.next_result}
+					<Item
+						title={item.categoryname}
+						next_result={item.next_result}
 						results={finalResults}
-				/>
-			</TouchableOpacity>
+					/>
+				</TouchableOpacity>
 			);
 		},
-		[handlePress, momentnow, minidiswarData]
+		[handlePress, momentnow, minidiswarData, currentMinute]
 	);
 
 	return (
@@ -696,7 +679,7 @@ const HomeScreen = () => {
 				{(() => {
 					const { topResult, nextResultTime } = minidiswarBoxData;
 					const dataForNavigation = minidiswarData || (data?.find(item => item.categoryname === 'Minidiswar')?.result);
-					
+
 					return (
 						<TouchableOpacity
 							style={styles.minidiswarBox}
@@ -722,14 +705,14 @@ const HomeScreen = () => {
 									<Text style={styles.minidiswarBoxTitle}>Minidiswar</Text>
 									<LiveIndicator />
 								</View>
-								
+
 								<Text style={styles.minidiswarBoxNumber}>
 									{topResult?.number ?? 'XX'}
 								</Text>
 								<Text style={styles.minidiswarBoxTime}>
 									{topResult?.time ?? '--'}
 								</Text>
-								
+
 								<View style={styles.nextResultBox}>
 									<Text style={styles.nextResultText}>
 										Next Result: {nextResultTime}

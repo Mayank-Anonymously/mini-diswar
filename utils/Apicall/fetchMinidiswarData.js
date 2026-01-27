@@ -1,4 +1,4 @@
-import axios from 'axios';
+import httpClient from '../httpClient';
 import { HOST } from '../static';
 import moment from 'moment';
 
@@ -11,14 +11,10 @@ import moment from 'moment';
 export const fetchMinidiswarDataByMode = async (date = null, mode = 'auto') => {
 	try {
 		const formatDate = date || moment().format('YYYY-MM-DD');
-		const url = `${HOST}/fetch-results-by-month/${formatDate}/Minidiswar/${mode}`;
-		
-		const response = await axios.get(url, {
-			headers: {
-				'Content-Type': 'application/json',
-			},
-		});
-		
+		const url = `/fetch-results-by-month/${formatDate}/Minidiswar/${mode}`;
+
+		const response = await httpClient.get(url);
+
 		// API returns data in response.data.data format (same as FetchResultsWithDate)
 		return response.data.data || response.data || []; // Return the data array
 	} catch (error) {
@@ -35,25 +31,25 @@ const mergeMinidiswarData = (manualData, autoData) => {
 	if (!manualData || !Array.isArray(manualData) || manualData.length === 0) {
 		return autoData || [];
 	}
-	
+
 	if (!autoData || !Array.isArray(autoData) || autoData.length === 0) {
 		return manualData;
 	}
-	
+
 	// Find Minidiswar category in both
 	const manualCategory = manualData.find(item => item && item.categoryname === 'Minidiswar');
 	const autoCategory = autoData.find(item => item && item.categoryname === 'Minidiswar');
-	
+
 	if (!manualCategory || !autoCategory) {
 		// If one doesn't have Minidiswar, return the one that does
 		return manualCategory ? manualData : autoData;
 	}
-	
+
 	// Merge results by date
 	const mergedResult = [];
 	const manualResults = manualCategory.result || [];
 	const autoResults = autoCategory.result || [];
-	
+
 	// Create a map of dates from manual data
 	const manualDatesMap = new Map();
 	manualResults.forEach(res => {
@@ -62,7 +58,7 @@ const mergeMinidiswarData = (manualData, autoData) => {
 			manualDatesMap.set(date, res);
 		}
 	});
-	
+
 	// Process each date
 	const allDates = new Set();
 	manualResults.forEach(res => {
@@ -73,7 +69,7 @@ const mergeMinidiswarData = (manualData, autoData) => {
 		const date = res.date || res.Date || res.DATE;
 		if (date) allDates.add(date);
 	});
-	
+
 	// Merge for each date
 	allDates.forEach(date => {
 		const manualRes = manualDatesMap.get(date);
@@ -81,12 +77,12 @@ const mergeMinidiswarData = (manualData, autoData) => {
 			const resDate = res.date || res.Date || res.DATE;
 			return resDate === date;
 		});
-		
+
 		if (manualRes && autoRes) {
 			// Merge times: manual takes priority
 			const manualTimes = manualRes.times || [];
 			const autoTimes = autoRes.times || [];
-			
+
 			// Create map of times from manual (priority)
 			const timesMap = new Map();
 			autoTimes.forEach(timeItem => {
@@ -96,7 +92,7 @@ const mergeMinidiswarData = (manualData, autoData) => {
 					timesMap.set(timeKey, timeItem);
 				}
 			});
-			
+
 			// Override with manual times (backend updated numbers)
 			manualTimes.forEach(timeItem => {
 				const time = timeItem.time || timeItem.Time || timeItem.TIME || timeItem.timeStr;
@@ -105,7 +101,7 @@ const mergeMinidiswarData = (manualData, autoData) => {
 					timesMap.set(timeKey, timeItem); // Manual takes priority
 				}
 			});
-			
+
 			mergedResult.push({
 				...manualRes,
 				times: Array.from(timesMap.values()),
@@ -116,12 +112,56 @@ const mergeMinidiswarData = (manualData, autoData) => {
 			mergedResult.push(autoRes);
 		}
 	});
-	
+
 	// Return merged data structure
 	return [{
 		...manualCategory,
 		result: mergedResult,
 	}];
+};
+
+/**
+ * Enforces strict time gating rule: Data is only visible 5 minutes after server timestamp (updatedAt/createdAt)
+ * @param {Array} data - The data array to filter
+ * @returns {Array} - Filtered data satisfying the time condition
+ */
+const filterRestrictedData = (data) => {
+	if (!data || !Array.isArray(data)) return [];
+
+	const now = moment();
+
+	return data.map(category => {
+		if (!category || !category.result || !Array.isArray(category.result)) return category;
+
+		const filteredResult = category.result.map(dayResult => {
+			if (!dayResult || !dayResult.times || !Array.isArray(dayResult.times)) return dayResult;
+
+			const filteredTimes = dayResult.times.filter(timeItem => {
+				// Check for timestamp fields
+				const timestamp = timeItem.updatedAt || timeItem.updated_at || timeItem.createdAt || timeItem.created_at;
+
+				if (timestamp) {
+					// STRICT RULE: Current Time >= Record Timestamp + 5 Minutes
+					// Using moment to parse ensures timezone safety if string contains offset
+					const recordTime = moment(timestamp);
+					if (!recordTime.isValid()) return true; // Fallback if invalid
+
+					const visibleTime = recordTime.add(5, 'minutes');
+
+					// If current time is BEFORE visible time, HIDE IT
+					if (now.isBefore(visibleTime)) {
+						return false;
+					}
+				}
+				// If no timestamp, we cannot enforce the rule, so we allow it (or strictly hide if required, but allowing is safer to avoid empty screens if API lacks field)
+				return true;
+			});
+
+			return { ...dayResult, times: filteredTimes };
+		});
+
+		return { ...category, result: filteredResult };
+	});
 };
 
 /**
@@ -133,19 +173,25 @@ const mergeMinidiswarData = (manualData, autoData) => {
 export const fetchMinidiswarData = async (date = null) => {
 	try {
 		const formatDate = date || moment().format('YYYY-MM-DD');
-		
+
 		// Fetch both manual (backend updated) and auto mode data in parallel
 		const [manualData, autoData] = await Promise.all([
 			fetchMinidiswarDataByMode(formatDate, 'manual'),
 			fetchMinidiswarDataByMode(formatDate, 'auto'),
 		]);
-		
+
+		// Apply Strict Time Gate Filter BEFORE merging
+		// This ensures that "future" or "just added" data is filtered out before it can override anything
+		const safeManualData = filterRestrictedData(manualData);
+		const safeAutoData = filterRestrictedData(autoData);
+
 		// Merge data: backend updated numbers take priority
-		return mergeMinidiswarData(manualData, autoData);
+		return mergeMinidiswarData(safeManualData, safeAutoData);
 	} catch (error) {
 		// If error, try to fetch auto mode as fallback
 		try {
-			return await fetchMinidiswarDataByMode(formatDate, 'auto');
+			const autoData = await fetchMinidiswarDataByMode(formatDate, 'auto');
+			return filterRestrictedData(autoData);
 		} catch (fallbackError) {
 			return [];
 		}

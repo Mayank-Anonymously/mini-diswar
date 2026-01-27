@@ -1,16 +1,7 @@
-import axios from 'axios';
-import { HOST } from '../static';
+import httpClient from '../httpClient';
 
 export const fetchallcategoryapi = (setdata) => {
-	const options = {
-		method: 'GET',
-		url: `${HOST}/fetch-result-direct`,
-		headers: {
-			'Content-type': 'application/json',
-		},
-	};
-	axios
-		.request(options)
+	httpClient.get('/fetch-result-direct')
 		.then(function (response) {
 			setdata(response.data.data);
 		})

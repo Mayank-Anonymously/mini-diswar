@@ -1,4 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import UpdateScreen from '../screens/UpdateScreenTemp';
 import HomeScreen from '../screens/HomeScreen';
 import d from '../../assets/mini-desawar.png';
 import { Image, Pressable, Text, TouchableOpacity, View } from 'react-native';
@@ -117,6 +118,11 @@ const StackNavigator = () => {
 						</View>
 					),
 				})}
+			/>
+			<Stack.Screen
+				name='UpdateScreen'
+				component={UpdateScreen}
+				options={{ headerShown: false, gestureEnabled: false }}
 			/>
 		</Stack.Navigator>
 	);
