@@ -1,16 +1,17 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Linking, Platform } from 'react-native';
-import { APP_VERSION } from '../../utils/httpClient';
+import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
+import { APP_VERSION } from '../../utils/static';
 
-// Removed Lottie temporarily to ensure minimal render works first
+const UPDATE_WEB_URL = 'https://mdresult.com';
+
 const UpdateScreen = ({ route }) => {
     const params = route.params || {};
-    const { message, changelog, otaUrl, minRequiredVersion } = params;
+    const { message, changelog, minRequiredVersion } = params;
 
     const handleUpdate = () => {
-        if (otaUrl) {
-            Linking.openURL(otaUrl).catch(err => console.error("Couldn't load page", err));
-        }
+        Linking.openURL(UPDATE_WEB_URL).catch((err) =>
+            console.error("Couldn't open update page", err),
+        );
     };
 
     return (

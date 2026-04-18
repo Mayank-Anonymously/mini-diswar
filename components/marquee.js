@@ -42,11 +42,12 @@ const styles = StyleSheet.create({
 	container: {
 		width: '100%',
 		overflow: 'hidden',
+		minHeight: 22,
 	},
 	text: {
-		fontSize: 16,
-		color: '#fff',
-		fontWeight: 'bold',
+		fontSize: 13,
+		color: '#bfffea',
+		fontWeight: '800',
 	},
 });
 

@@ -13,7 +13,6 @@ import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchResults } from '../../components/redux/slices/resultSlice';
 import moment from 'moment';
-import LottieView from 'lottie-react-native'; // ✅ Lottie
 
 // Image imports
 import mini from '../../assets/tiles/minidisawar.png';
@@ -34,7 +33,7 @@ import { fetchMinidiswarData } from '../../utils/Apicall/fetchMinidiswarData';
 
 // momentnow will be calculated inside component to ensure it updates
 
-// Map for images
+// Map for images (substring match on category name, lowercased)
 const imageMap = {
 	minidiswar: mini,
 	delhi: delhi,
@@ -42,16 +41,153 @@ const imageMap = {
 	ganesh: ganesh,
 	faridabad: faridabad,
 	desawar: desawar,
+	dishawar: desawar,
+	diswar: desawar,
 	gali: gali,
 	ghaziabad: ghaziabad,
 };
 
-// Helper function to parse time string to minutes for comparison
+/** Home grid always shows these markets (order). No API row → blank tile */
+const HOME_MARKET_SLOTS = [
+	'Gali',
+	'Ghaziabad',
+	'Faridabad',
+	'Delhi',
+	'Gurgaon',
+	'Ganesh',
+	'Desawar',
+];
+
+const normalizeMarketKey = (s) =>
+	String(s || '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]/g, '');
+
+const apiRowMatchesSlot = (apiCategoryName, slotLabel) => {
+	const a = normalizeMarketKey(apiCategoryName);
+	const b = normalizeMarketKey(slotLabel);
+	if (!a || !b) return false;
+	return a === b || a.includes(b) || b.includes(a);
+};
+
+/** Merge API categories with fixed slots — placeholders use empty `result` */
+function buildHomeGridData(apiData) {
+	const list = Array.isArray(apiData)
+		? apiData.filter((x) => x?.categoryname && x.categoryname !== 'Minidiswar')
+		: [];
+	const consumed = new Set();
+	const rows = [];
+
+	const takeForSlot = (slot) => {
+		for (let i = 0; i < list.length; i++) {
+			if (consumed.has(i)) continue;
+			if (apiRowMatchesSlot(list[i].categoryname, slot)) {
+				consumed.add(i);
+				return list[i];
+			}
+		}
+		return null;
+	};
+
+	HOME_MARKET_SLOTS.forEach((slot) => {
+		const m = takeForSlot(slot);
+		if (m) rows.push(m);
+		else {
+			rows.push({
+				categoryname: slot,
+				result: [],
+				date: null,
+				mode: 'auto',
+				_id: `home-slot-${normalizeMarketKey(slot)}`,
+				__homePlaceholder: true,
+			});
+		}
+	});
+
+	list.forEach((it, idx) => {
+		if (consumed.has(idx)) return;
+		rows.push(it);
+	});
+
+	return rows;
+}
+
+/** Resolve tile background image or null → fallback View is used */
+const getTileImageSource = (categoryName) => {
+	if (!categoryName) return null;
+	const key = String(categoryName).toLowerCase();
+	for (const k in imageMap) {
+		if (key.includes(k)) return imageMap[k];
+	}
+	return null;
+};
+
+/** Unwrap [{ result: [...] }] one level if API nests categories */
+const unwrapCategoryResultArray = (rawResult) => {
+	if (!Array.isArray(rawResult) || rawResult.length === 0) return rawResult;
+	const first = rawResult[0];
+	if (
+		first &&
+		typeof first === 'object' &&
+		Array.isArray(first.result) &&
+		!Array.isArray(first.times) &&
+		first.time == null
+	) {
+		return unwrapCategoryResultArray(first.result);
+	}
+	return rawResult;
+};
+
+/**
+ * API often returns [{ date, times: [{ time, number }] }]; home was only reading flat [0].time.
+ */
+const flattenCategoryResultsForHome = (rawResult, todayStr, mode) => {
+	const unwrapped = unwrapCategoryResultArray(rawResult);
+	if (!Array.isArray(unwrapped)) return [];
+
+	const rows = [];
+	const relaxedRows = [];
+
+	unwrapped.forEach((entry) => {
+		if (!entry || typeof entry !== 'object') return;
+
+		if (Array.isArray(entry.times) && entry.times.length > 0) {
+			const dayRaw = entry.date || entry.Date || entry.DATE;
+			const dayOk =
+				!dayRaw ||
+				dayRaw === todayStr ||
+				moment(dayRaw).format('YYYY-MM-DD') === todayStr;
+
+			entry.times.forEach((t) => {
+				const tm = t?.time ?? t?.Time ?? t?.TIME ?? t?.timeStr;
+				const num = t?.number ?? t?.Number ?? t?.NUMBER;
+				if (tm == null || num == null || num === '') return;
+				const row = { time: String(tm), number: num };
+				if (dayOk) rows.push(row);
+				relaxedRows.push(row);
+			});
+			return;
+		}
+
+		const timeVal =
+			mode === 'scraper'
+				? entry.date || entry.time || entry.Time
+				: entry.time || entry.Time;
+		const numVal = entry.number ?? entry.Number ?? entry.NUMBER;
+		if (timeVal != null && numVal != null && numVal !== '') {
+			const row = { time: String(timeVal), number: numVal };
+			rows.push(row);
+			relaxedRows.push(row);
+		}
+	});
+
+	return rows.length > 0 ? rows : relaxedRows;
+};
+
 // Helper function to parse time string to minutes for comparison
 const parseTimeToMinutes = (timeStr) => {
 	if (!timeStr) return null;
 	try {
-		// Use moment for flexible parsing (handles various formats)
 		const timeFormat = timeStr.match(/AM|PM/i) ? 'h:mm A' : 'H:mm';
 		const m = moment(timeStr, timeFormat);
 		if (!m.isValid()) return null;
@@ -59,6 +195,16 @@ const parseTimeToMinutes = (timeStr) => {
 	} catch (error) {
 		return null;
 	}
+};
+
+const pickLatestResultRow = (rows) => {
+	if (!rows || rows.length === 0) return null;
+	const sorted = [...rows].sort((a, b) => {
+		const am = parseTimeToMinutes(a.time);
+		const bm = parseTimeToMinutes(b.time);
+		return (am || 0) - (bm || 0);
+	});
+	return sorted[sorted.length - 1];
 };
 
 // Helper function to get current time in minutes for comparison
@@ -158,35 +304,21 @@ const calculateNextResultTime = (currentTimeStr) => {
 // Single item (memoized for performance)
 // Custom comparison to ensure updates when results change
 const Item = React.memo(({ title, next_result, results }) => {
-	const name = useMemo(() => {
-		if (!title) return '';
-		const key = title.toLowerCase();
-		for (let k in imageMap) {
-			if (key.includes(k)) {
-				return imageMap[k];
-			}
-		}
-		return ''; // fallback
-	}, [title]);
+	const tileSource = useMemo(() => getTileImageSource(title), [title]);
 
-	// For Minidiswar, show number for current slot, if not available show previous slot
 	const result = useMemo(() => {
 		if (title === 'Minidiswar') {
 			if (results && Array.isArray(results) && results.length > 0) {
 				const currentTimeMinutes = getCurrentTimeInMinutes();
 				const currentSlotMinutes = getCurrentSlotTimeInMinutes();
 
-				// STRICT filtering: only show numbers if current time has PASSED the result time
 				const validResults = results.filter((item) => {
 					const itemMinutes = parseTimeToMinutes(item.time);
-					// Only show if current time is >= result time (strict comparison)
 					return itemMinutes !== null && currentTimeMinutes >= itemMinutes;
 				});
 
 				if (validResults.length > 0) {
-					// Priority: Show number for current slot, if not available show previous slot
-					// Example: At 3:15 PM, show 3:15 PM number if available, else show 3:00 PM number
-					const currentSlotResult = validResults.find(item => {
+					const currentSlotResult = validResults.find((item) => {
 						const itemMinutes = parseTimeToMinutes(item.time);
 						return itemMinutes !== null && itemMinutes === currentSlotMinutes;
 					});
@@ -201,14 +333,11 @@ const Item = React.memo(({ title, next_result, results }) => {
 					}
 				}
 			}
-			// If no processed results, return null to show placeholder
 			return null;
 		}
-		// For other categories, use first result
-		return results?.[0];
+		return pickLatestResultRow(results);
 	}, [title, results]);
 
-	// Calculate next result time for Minidiswar
 	const nextResultTime = useMemo(() => {
 		if (title === 'Minidiswar' && result?.time) {
 			return calculateNextResultTime(result.time);
@@ -216,13 +345,12 @@ const Item = React.memo(({ title, next_result, results }) => {
 		return next_result || '--';
 	}, [title, result, next_result]);
 
-	return (
-		<ImageBackground
-			style={styles.item}
-			source={name}
-			imageStyle={{ borderRadius: 10, resizeMode: 'cover' }}>
+	const cardBody = (
+		<View style={styles.cardBody}>
 			<View style={styles.row}>
-				<Text style={styles.title}>{title}</Text>
+				<Text style={styles.title} numberOfLines={2}>
+					{title}
+				</Text>
 				{title === 'Minidiswar' && <LiveIndicator />}
 			</View>
 
@@ -232,7 +360,27 @@ const Item = React.memo(({ title, next_result, results }) => {
 			<View style={styles.nextResultBox}>
 				<Text style={styles.nextResultText}>Next Result: {nextResultTime}</Text>
 			</View>
-		</ImageBackground>
+		</View>
+	);
+
+	if (tileSource) {
+		return (
+			<ImageBackground
+				style={styles.item}
+				source={tileSource}
+				imageStyle={{ borderRadius: 12, resizeMode: 'cover' }}>
+				{cardBody}
+			</ImageBackground>
+		);
+	}
+
+	return (
+		<View style={[styles.item, styles.itemFallback]}>
+			<Text style={styles.fallbackWaterMark} pointerEvents='none'>
+				{(title || '?').trim().slice(0, 4).toUpperCase()}
+			</Text>
+			{cardBody}
+		</View>
 	);
 }, (prevProps, nextProps) => {
 	// Custom comparison: only re-render if title, next_result, or results actually changed
@@ -259,7 +407,9 @@ const Item = React.memo(({ title, next_result, results }) => {
 const HomeScreen = () => {
 	const navigation = useNavigation();
 	const dispatch = useDispatch();
-	const { data, status } = useSelector((state) => state.results);
+	const { data, status, error } = useSelector((state) => state.results);
+
+	const gridData = useMemo(() => buildHomeGridData(data), [data]);
 	const momentnow = moment().format('YYYY-MM-DD');
 
 	// State to force re-render every minute for time-based filtering
@@ -636,12 +786,20 @@ const HomeScreen = () => {
 				} else {
 					processedResults = [];
 				}
+			} else {
+				processedResults = flattenCategoryResultsForHome(
+					itemToProcess.result,
+					momentnow,
+					item.mode,
+				);
 			}
 
-			// Ensure we always pass valid processed results
-			const finalResults = processedResults && processedResults.length > 0
-				? processedResults
-				: (item.result || []);
+			const finalResults =
+				processedResults && processedResults.length > 0
+					? processedResults
+					: item.categoryname === 'Minidiswar'
+						? item.result || []
+						: [];
 
 			return (
 				<TouchableOpacity onPress={() => handlePress(itemToProcess)}>
@@ -659,19 +817,27 @@ const HomeScreen = () => {
 	return (
 		<SafeAreaProvider>
 			<SafeAreaView style={styles.container}>
-				<Marquee
-					text='Welcome to Minidiswar Results!'
-					duration={10000}
-				/>
+				<View style={styles.tickerBar}>
+					<View style={styles.tickerGlow} />
+					<Marquee
+						text='⚡ LIVE — Mini Diswar Results — Fast & accurate — Tap a card for full chart ⚡'
+						duration={12000}
+						style={styles.tickerText}
+					/>
+				</View>
+
+				{status === 'failed' && (
+					<View style={styles.errorBanner}>
+						<Text style={styles.errorTitle}>Connection issue</Text>
+						<Text style={styles.errorSub}>
+							{error ? String(error) : 'Could not load results. Try again.'}
+						</Text>
+					</View>
+				)}
 
 				{status === 'loading' && data.length === 0 && (
-					<View style={styles.lottieOverlay}>
-						<LottieView
-							source={require('../../assets/animations/confetti.json')}
-							autoPlay
-							loop
-							style={{ width: 1000, height: 1000, position: 'absolute' }}
-						/>
+					<View style={styles.loadingOverlay}>
+						<ActivityIndicator size='large' color='#00f5d4' />
 					</View>
 				)}
 
@@ -724,9 +890,24 @@ const HomeScreen = () => {
 				})()}
 
 				<FlatList
-					data={data.filter(item => item.categoryname !== 'Minidiswar')}
+					data={gridData}
 					renderItem={renderItem}
-					keyExtractor={(item) => item._id}
+					keyExtractor={(item, index) =>
+						item?._id != null
+							? String(item._id)
+							: `grid-${item?.categoryname ?? 'cat'}-${index}`
+					}
+					ListEmptyComponent={
+						status === 'loading' ? null : (
+							<View style={styles.emptyGrid}>
+								<Text style={styles.emptyGridTitle}>No extra boards here</Text>
+								<Text style={styles.emptyGridSub}>
+									Open the menu — all categories are listed there. Minidiswar
+									is above.
+								</Text>
+							</View>
+						)
+					}
 					extraData={dataKey}
 					numColumns={2}
 					contentContainerStyle={{ paddingBottom: 30 }}
@@ -749,15 +930,67 @@ const HomeScreen = () => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: '#01796F',
-		padding: 10,
-		justifyContent: 'center',
+		backgroundColor: '#0a1628',
+		paddingHorizontal: 10,
+		paddingTop: 6,
+	},
+	tickerBar: {
+		width: '100%',
+		overflow: 'hidden',
+		backgroundColor: '#0f1f2e',
+		borderRadius: 10,
+		borderWidth: 1,
+		borderColor: 'rgba(0, 245, 212, 0.35)',
+		paddingVertical: 10,
+		marginBottom: 10,
+	},
+	tickerGlow: {
+		...StyleSheet.absoluteFillObject,
+		backgroundColor: 'rgba(0, 245, 212, 0.06)',
+		borderRadius: 10,
+	},
+	tickerText: {
+		color: '#7fffd4',
+		fontSize: 13,
+		fontWeight: '700',
+		letterSpacing: 0.3,
+	},
+	errorBanner: {
+		width: '100%',
+		padding: 12,
+		marginBottom: 10,
+		borderRadius: 10,
+		backgroundColor: 'rgba(180, 40, 40, 0.25)',
+		borderWidth: 1,
+		borderColor: 'rgba(255, 120, 120, 0.45)',
+	},
+	errorTitle: {
+		color: '#ffb4b4',
+		fontWeight: '800',
+		fontSize: 14,
+		marginBottom: 4,
+	},
+	errorSub: {
+		color: 'rgba(255,255,255,0.75)',
+		fontSize: 12,
+		lineHeight: 18,
+	},
+	emptyGrid: {
+		paddingVertical: 28,
+		paddingHorizontal: 16,
 		alignItems: 'center',
 	},
-	lottieWrapper: {
-		alignItems: 'center',
-		justifyContent: 'center',
-		marginVertical: 10,
+	emptyGridTitle: {
+		color: 'rgba(255,255,255,0.85)',
+		fontWeight: '700',
+		fontSize: 15,
+		marginBottom: 6,
+	},
+	emptyGridSub: {
+		color: 'rgba(255,255,255,0.45)',
+		fontSize: 12,
+		textAlign: 'center',
+		lineHeight: 18,
 	},
 	item: {
 		padding: 10,
@@ -765,8 +998,33 @@ const styles = StyleSheet.create({
 		width: 150,
 		height: 150,
 		justifyContent: 'space-between',
-		borderRadius: 10,
+		borderRadius: 14,
 		overflow: 'hidden',
+		borderWidth: 2,
+		borderColor: 'rgba(255, 215, 0, 0.45)',
+		shadowColor: '#00f5d4',
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.35,
+		shadowRadius: 8,
+		elevation: 10,
+	},
+	itemFallback: {
+		backgroundColor: '#152238',
+		borderColor: 'rgba(0, 245, 212, 0.35)',
+	},
+	cardBody: {
+		flex: 1,
+		justifyContent: 'space-between',
+		zIndex: 1,
+	},
+	fallbackWaterMark: {
+		position: 'absolute',
+		right: 6,
+		top: 8,
+		fontSize: 36,
+		fontWeight: '900',
+		color: 'rgba(255,255,255,0.08)',
+		zIndex: 0,
 	},
 	row: {
 		flexDirection: 'row',
@@ -774,16 +1032,22 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 	},
 	title: {
-		color: 'white',
-		fontSize: 12,
+		color: '#fff',
+		fontSize: 13,
 		textAlign: 'center',
-		fontWeight: 'bold',
+		fontWeight: '900',
+		textShadowColor: 'rgba(0,0,0,0.85)',
+		textShadowOffset: { width: 0, height: 1 },
+		textShadowRadius: 4,
 	},
 	number: {
-		color: 'white',
-		fontSize: 36,
+		color: '#ffd700',
+		fontSize: 38,
 		textAlign: 'center',
-		fontWeight: 'bold',
+		fontWeight: '900',
+		textShadowColor: '#000',
+		textShadowOffset: { width: 0, height: 2 },
+		textShadowRadius: 6,
 	},
 	time: {
 		fontSize: 20,
@@ -792,36 +1056,46 @@ const styles = StyleSheet.create({
 		color: 'white',
 	},
 	nextResultBox: {
-		backgroundColor: 'yellow',
-		borderRadius: 2,
-		paddingHorizontal: 2,
+		backgroundColor: 'rgba(0, 0, 0, 0.55)',
+		borderRadius: 8,
+		paddingHorizontal: 6,
+		paddingVertical: 4,
+		borderWidth: 1,
+		borderColor: 'rgba(0, 245, 212, 0.4)',
 	},
 	nextResultText: {
-		fontSize: 12,
-		fontWeight: 'bold',
+		fontSize: 11,
+		fontWeight: '700',
 		textAlign: 'center',
+		color: '#7fffd4',
 	},
-	lottieOverlay: {
-		...StyleSheet.absoluteFillObject, // full screen overlay
-		backgroundColor: 'rgba(0, 0, 0, 0.43)', // dim background
+	loadingOverlay: {
+		...StyleSheet.absoluteFillObject,
+		backgroundColor: 'rgba(0, 0, 0, 0.43)',
 		justifyContent: 'center',
 		alignItems: 'center',
-		zIndex: 999, // keep it on top
+		zIndex: 999,
 	},
 	minidiswarBox: {
-		margin: 10,
-		marginBottom: 15,
+		marginBottom: 12,
 		width: '100%',
 		alignSelf: 'center',
 	},
 	minidiswarBoxContent: {
-		paddingTop: 10,
+		paddingTop: 12,
 		width: '100%',
-		height: 180,
+		height: 188,
 		justifyContent: 'space-between',
-		borderRadius: 10,
+		borderRadius: 16,
 		overflow: 'hidden',
-		backgroundColor: '#01796F',
+		backgroundColor: '#0f2847',
+		borderWidth: 2,
+		borderColor: 'rgba(255, 215, 0, 0.55)',
+		shadowColor: '#ffd700',
+		shadowOffset: { width: 0, height: 6 },
+		shadowOpacity: 0.35,
+		shadowRadius: 12,
+		elevation: 14,
 	},
 	minidiswarBoxBackground: {
 		flex: 1,
@@ -829,22 +1103,32 @@ const styles = StyleSheet.create({
 		backgroundColor: 'transparent',
 	},
 	minidiswarBoxTitle: {
-		color: 'white',
-		fontSize: 18,
+		color: '#fff',
+		fontSize: 19,
 		textAlign: 'center',
-		fontWeight: 'bold',
+		fontWeight: '900',
+		letterSpacing: 0.5,
+		textShadowColor: 'rgba(0,0,0,0.9)',
+		textShadowOffset: { width: 0, height: 1 },
+		textShadowRadius: 4,
 	},
 	minidiswarBoxNumber: {
-		color: 'white',
-		fontSize: 60,
+		color: '#ffd700',
+		fontSize: 64,
 		textAlign: 'center',
-		fontWeight: 'Bold',
+		fontWeight: '900',
+		textShadowColor: '#000',
+		textShadowOffset: { width: 0, height: 2 },
+		textShadowRadius: 8,
 	},
 	minidiswarBoxTime: {
 		fontSize: 20,
-		fontWeight: 'bold',
+		fontWeight: '800',
 		textAlign: 'center',
-		color: 'white',
+		color: '#e0f7ff',
+		textShadowColor: 'rgba(0,0,0,0.8)',
+		textShadowOffset: { width: 0, height: 1 },
+		textShadowRadius: 3,
 	},
 });
 

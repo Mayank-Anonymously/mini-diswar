@@ -4,70 +4,103 @@ import {
 	Text,
 	StyleSheet,
 	Image,
-	FlatList,
 	TouchableOpacity,
+	ActivityIndicator,
 } from 'react-native';
 import { DrawerContentScrollView } from '@react-navigation/drawer';
 import d from '../../assets/mini-desawar.png';
 import { fetchallcategoryapi } from '../../utils/Apicall/FetchAllCategory';
+import { APP_VERSION } from '../../utils/static';
+
+const NEON = '#00f5d4';
+const GOLD = '#ffd700';
+const BG = '#0a0e17';
 
 const CustomDrawer = (props) => {
 	const { navigation } = props;
 	const [data, setData] = useState([]);
+	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
-		fetchallcategoryapi(setData);
+		setLoading(true);
+		fetchallcategoryapi((list) => {
+			setData(list);
+			setLoading(false);
+		});
 	}, []);
-
-	const renderItem = ({ item }) => (
-		<TouchableOpacity
-			style={styles.drawerItem}
-			onPress={() =>
-				navigation.navigate('Results', {
-					title: item.categoryname,
-					item: item.result,
-					date: item.date,
-					mode: item.mode,
-					loadingg: false,
-				})
-			}>
-			<Text style={styles.drawerLabel}>{item.categoryname}</Text>
-		</TouchableOpacity>
-	);
 
 	return (
 		<DrawerContentScrollView
 			{...props}
-			contentContainerStyle={styles.container}>
-			<View>
-				<View style={styles.drawerHeader}>
+			contentContainerStyle={styles.container}
+			showsVerticalScrollIndicator={false}>
+			<View style={styles.drawerHeader}>
+				<View style={styles.logoRing}>
 					<Image
 						source={d}
 						resizeMode='contain'
-						style={{ width: 100, height: 100 }}
+						style={styles.logo}
 					/>
-					<Text style={styles.appTitle}>Mini Diswar Results</Text>
 				</View>
-
-				<TouchableOpacity
-					style={styles.drawerItem}
-					onPress={() => navigation.navigate('HomeStack')}>
-					<Text style={styles.drawerLabel}>Home</Text>
-				</TouchableOpacity>
-
-				<FlatList
-					data={data}
-					keyExtractor={(item, index) =>
-						item.id?.toString() || `${item.categoryname}-${index}`
-					}
-					renderItem={renderItem}
-					extraData={data}
-				/>
+				<Text style={styles.appTitle}>Mini Diswar</Text>
+				<Text style={styles.subTitle}>Live Results</Text>
 			</View>
 
+			<TouchableOpacity
+				style={styles.homeRow}
+				activeOpacity={0.85}
+				onPress={() => navigation.navigate('HomeStack')}>
+				<View style={styles.homeIcon} />
+				<Text style={styles.homeLabel}>Home</Text>
+				<Text style={styles.chevron}>›</Text>
+			</TouchableOpacity>
+
+			<Text style={styles.sectionLabel}>Categories</Text>
+
+			{loading ? (
+				<View style={styles.loaderWrap}>
+					<ActivityIndicator size='large' color={NEON} />
+					<Text style={styles.loaderText}>Loading markets…</Text>
+				</View>
+			) : data.length === 0 ? (
+				<View style={styles.emptyBox}>
+					<Text style={styles.emptyTitle}>No categories yet</Text>
+					<Text style={styles.emptySub}>
+						Check connection or pull to refresh. API should return a list at
+						fetch-result-direct.
+					</Text>
+				</View>
+			) : (
+				data.map((item, index) => (
+					<TouchableOpacity
+						key={
+							item.id?.toString() ||
+							item._id?.toString() ||
+							`${item.categoryname}-${index}`
+						}
+						style={styles.catRow}
+						activeOpacity={0.85}
+						onPress={() =>
+							navigation.navigate('Results', {
+								title: item.categoryname,
+								item: item.result,
+								date: item.date,
+								mode: item.mode,
+								loadingg: false,
+							})
+						}>
+						<View style={styles.catAccent} />
+						<Text style={styles.catLabel} numberOfLines={1}>
+							{item.categoryname}
+						</Text>
+						<Text style={styles.chevronMuted}>›</Text>
+					</TouchableOpacity>
+				))
+			)}
+
 			<View style={styles.footer}>
-				<Text style={styles.footerText}>App Version 1.0.0</Text>
-				<Text style={styles.footerText}>© 2025 Mini Diswar</Text>
+				<Text style={styles.footerVers}>v{APP_VERSION}</Text>
+				<Text style={styles.footerCopy}>© Mini Diswar</Text>
 			</View>
 		</DrawerContentScrollView>
 	);
@@ -75,45 +108,162 @@ const CustomDrawer = (props) => {
 
 const styles = StyleSheet.create({
 	container: {
-		flex: 1,
-		paddingTop: 0,
-		justifyContent: 'space-between',
+		flexGrow: 1,
+		backgroundColor: BG,
+		paddingBottom: 24,
 	},
-
 	drawerHeader: {
-		backgroundColor: '#01796F',
-		padding: 20,
-		borderBottomWidth: 1,
-		borderBottomColor: '#ccc',
-		marginBottom: 10,
-		height: 150,
+		paddingVertical: 28,
+		paddingHorizontal: 20,
 		alignItems: 'center',
-		justifyContent: 'center',
+		borderBottomWidth: 1,
+		borderBottomColor: 'rgba(0,245,212,0.25)',
+		backgroundColor: '#0f1520',
+	},
+	logoRing: {
+		padding: 4,
+		borderRadius: 56,
+		borderWidth: 2,
+		borderColor: GOLD,
+		shadowColor: NEON,
+		shadowOffset: { width: 0, height: 0 },
+		shadowOpacity: 0.6,
+		shadowRadius: 12,
+		elevation: 8,
+		marginBottom: 12,
+	},
+	logo: {
+		width: 88,
+		height: 88,
+		borderRadius: 48,
 	},
 	appTitle: {
-		fontSize: 20,
-		fontWeight: 'bold',
-		color: '#FFFF',
-		marginTop: 10,
+		fontSize: 22,
+		fontWeight: '800',
+		color: '#fff',
+		letterSpacing: 1,
+		textTransform: 'uppercase',
 	},
-	drawerItem: {
-		paddingVertical: 15,
-		paddingHorizontal: 20,
+	subTitle: {
+		marginTop: 4,
+		fontSize: 13,
+		color: NEON,
+		fontWeight: '600',
+		letterSpacing: 2,
 	},
-	drawerLabel: {
+	homeRow: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		marginHorizontal: 14,
+		marginTop: 18,
+		paddingVertical: 14,
+		paddingHorizontal: 14,
+		borderRadius: 12,
+		backgroundColor: '#151d2e',
+		borderWidth: 1,
+		borderColor: 'rgba(255,215,0,0.35)',
+	},
+	homeIcon: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
+		backgroundColor: GOLD,
+		marginRight: 12,
+	},
+	homeLabel: {
+		flex: 1,
 		fontSize: 16,
-		color: '#444',
+		fontWeight: '700',
+		color: '#fff',
+	},
+	chevron: {
+		fontSize: 22,
+		color: GOLD,
+		fontWeight: '300',
+	},
+	sectionLabel: {
+		marginTop: 22,
+		marginBottom: 10,
+		marginHorizontal: 18,
+		fontSize: 11,
+		fontWeight: '700',
+		color: 'rgba(255,255,255,0.45)',
+		letterSpacing: 2,
+		textTransform: 'uppercase',
+	},
+	catRow: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		marginHorizontal: 14,
+		marginBottom: 8,
+		paddingVertical: 14,
+		paddingHorizontal: 12,
+		borderRadius: 10,
+		backgroundColor: '#121a28',
+		borderWidth: 1,
+		borderColor: 'rgba(0,245,212,0.15)',
+	},
+	catAccent: {
+		width: 4,
+		height: 28,
+		borderRadius: 2,
+		backgroundColor: NEON,
+		marginRight: 12,
+	},
+	catLabel: {
+		flex: 1,
+		fontSize: 15,
+		fontWeight: '600',
+		color: '#e8eef5',
+	},
+	chevronMuted: {
+		fontSize: 20,
+		color: 'rgba(255,255,255,0.35)',
+	},
+	loaderWrap: {
+		paddingVertical: 28,
+		alignItems: 'center',
+	},
+	loaderText: {
+		marginTop: 12,
+		fontSize: 13,
+		color: 'rgba(255,255,255,0.55)',
+	},
+	emptyBox: {
+		marginHorizontal: 14,
+		padding: 18,
+		borderRadius: 12,
+		backgroundColor: '#151d2e',
+		borderWidth: 1,
+		borderColor: 'rgba(255,80,80,0.35)',
+	},
+	emptyTitle: {
+		fontSize: 15,
+		fontWeight: '700',
+		color: '#ff9b9b',
+		marginBottom: 8,
+	},
+	emptySub: {
+		fontSize: 12,
+		lineHeight: 18,
+		color: 'rgba(255,255,255,0.55)',
 	},
 	footer: {
-		padding: 20,
+		marginTop: 28,
+		paddingTop: 20,
 		borderTopWidth: 1,
-		borderTopColor: '#ccc',
-		backgroundColor: '#01796F',
+		borderTopColor: 'rgba(255,255,255,0.08)',
+		alignItems: 'center',
 	},
-	footerText: {
+	footerVers: {
 		fontSize: 12,
-		color: '#fff',
-		textAlign: 'center',
+		color: NEON,
+		fontWeight: '600',
+	},
+	footerCopy: {
+		fontSize: 11,
+		color: 'rgba(255,255,255,0.35)',
+		marginTop: 4,
 	},
 });
 

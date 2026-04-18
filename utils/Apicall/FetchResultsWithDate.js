@@ -1,45 +1,28 @@
-import httpClient from '../httpClient';
+import React from 'react';
+import axios from 'axios';
 import moment from 'moment';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { HOST, APP_VERSION } from '../static';
 
-const FetchResultsWithDate = async (curmomnet, title, setdata, mode, setLoading) => {
+const FetchResultsWithDate = (curmomnet, title, setdata, mode, setLoading) => {
 	setLoading(true);
 	const formatdate = moment(curmomnet).format('YYYY-MM-DD');
-	const cacheKey = `results_${title}_${formatdate}_${mode}`;
 
-	try {
-		// Try to get cached data first
-		const cachedData = await AsyncStorage.getItem(cacheKey);
-		if (cachedData) {
-			const parsedData = JSON.parse(cachedData);
-			if (parsedData && Array.isArray(parsedData) && parsedData.length > 0) {
-				setdata(parsedData);
-				setLoading(false); // Show cached data immediately
-			}
-		}
-	} catch (e) {
-		console.error('Error reading cache:', e);
-	}
+	console.log(`${HOST}/fetch-results-by-month/${formatdate}/${title}/${mode}`);
 
-	console.log(`Fetching results for: ${title}`);
-
-	const url = `/fetch-results-by-month/${formatdate}/${title}/${mode}`;
-
-	httpClient
-		.get(url)
-		.then(async function (response) {
-			const newData = response.data.data;
-			setdata(newData);
+	const options = {
+		method: 'GET',
+		url: `${HOST}/fetch-results-by-month/${formatdate}/${title}/${mode}`,
+		headers: {
+			'Content-type': 'application/json',
+			'X-App-Version': APP_VERSION,
+		},
+	};
+	setLoading(true);
+	axios
+		.request(options)
+		.then(function (response) {
+			setdata(response.data.data);
 			setLoading(false);
-
-			// Update cache
-			try {
-				if (newData && Array.isArray(newData)) {
-					await AsyncStorage.setItem(cacheKey, JSON.stringify(newData));
-				}
-			} catch (e) {
-				console.error('Error saving cache:', e);
-			}
 		})
 		.catch(function (error) {
 			console.error(error);

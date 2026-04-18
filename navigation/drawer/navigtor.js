@@ -1,10 +1,9 @@
 import React from 'react';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import StackNavigator from '../stacks/navigator';
-import SettingsScreen from '../screens/settingsScreen';
-import { Text, View } from 'react-native';
 import CustomDrawer from './custom';
 import ResultsScreen from '../screens/ResultsScreen';
+import { THEME } from '../theme';
 
 const Drawer = createDrawerNavigator();
 
@@ -14,7 +13,8 @@ const DrawerNavigator = () => {
 			screenOptions={{
 				headerShown: false,
 				drawerStyle: {
-					backgroundColor: '#f7d560',
+					backgroundColor: '#0a0e17',
+					width: '82%',
 				},
 			}}
 			drawerContent={(props) => <CustomDrawer {...props} />}>
@@ -27,14 +27,10 @@ const DrawerNavigator = () => {
 			/>
 			<Drawer.Screen
 				name='Results'
-				options={({ route }) => ({
-					headerShown: true,
-					headerTitle: () => (
-						<View>
-							<Text>{route.params.title}</Text>
-						</View>
-					),
-				})}
+				options={{
+					headerShown: false,
+					sceneContainerStyle: { backgroundColor: THEME.bg },
+				}}
 				component={ResultsScreen}
 			/>
 		</Drawer.Navigator>

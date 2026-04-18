@@ -2,15 +2,15 @@
   "expo": {
     "name": "MiniDiswar",
     "slug": "MiniDiswar",
-    "version": "1.0.1",
+    "version": "2.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": false,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/mini-desawar.png",
       "resizeMode": "contain",
-      "backgroundColor": "#01796F"
+      "backgroundColor": "#0a1628"
     },
     "ios": {
       "supportsTablet": true,
@@ -20,12 +20,11 @@
       }
     },
     "android": {
-      "versionCode": 9,
+      "versionCode": 13,
       "adaptiveIcon": {
         "foregroundImage": "./assets/mini-desawar.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0a1628"
       },
-      "edgeToEdgeEnabled": true,
       "package": "com.mayank221.MiniDiswar"
     },
     "web": {
