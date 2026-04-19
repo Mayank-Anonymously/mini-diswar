@@ -21,6 +21,7 @@
     },
     "android": {
       "versionCode": 13,
+      "largeHeap": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/mini-desawar.png",
         "backgroundColor": "#0a1628"

@@ -1,12 +1,15 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import UpdateScreen from '../screens/UpdateScreenTemp';
 import HomeScreen from '../screens/HomeScreen';
+import WalletScreen from '../screens/WalletScreen';
+import AuthScreen from '../screens/AuthScreen';
+import HistoryScreen from '../screens/HistoryScreen';
 import d from '../../assets/mini-desawar.png';
-import { Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { Image, Pressable, StyleSheet, Text, TouchableOpacity, View, Alert } from 'react-native';
+import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import ResultsScreen from '../screens/ResultsScreen';
 import { useNavigation } from '@react-navigation/native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { fetchResults } from '../../components/redux/slices/resultSlice';
 import { THEME } from '../theme';
 
@@ -21,6 +24,7 @@ const headerBase = {
 const StackNavigator = () => {
 	const navigation = useNavigation();
 	const dispatch = useDispatch();
+    const walletBalance = useSelector(state => state.wallet.balance);
 	return (
 		<Stack.Navigator
 			screenOptions={{
@@ -79,7 +83,7 @@ const StackNavigator = () => {
 			<Stack.Screen
 				name='Home'
 				component={HomeScreen}
-				options={() => ({
+				options={({ navigation }) => ({
 					title: 'Mini Diswar Results',
 					headerLeft: () => (
 						<Pressable onPress={() => navigation.openDrawer()} hitSlop={12}>
@@ -102,6 +106,18 @@ const StackNavigator = () => {
 									style={styles.headerLogo}
 								/>
 							</TouchableOpacity>
+							<TouchableOpacity
+								onPress={() => navigation.navigate('Auth')}
+								style={{ marginLeft: 8, marginRight: 8, alignItems: 'center' }}>
+								<Ionicons name="person-outline" size={24} color={THEME.text} />
+								<Text style={{ color: THEME.accent, fontSize: 10, fontWeight: 'bold' }}>Login</Text>
+							</TouchableOpacity>
+							<TouchableOpacity
+								onPress={() => navigation.navigate('Wallet')}
+								style={{ marginLeft: 8, marginRight: 8, alignItems: 'center' }}>
+								<Ionicons name="wallet-outline" size={24} color={THEME.text} />
+								<Text style={{ color: THEME.accent, fontSize: 10, fontWeight: 'bold' }}>₹{walletBalance}</Text>
+							</TouchableOpacity>
 							<Text style={styles.shareLabel}>Refresh</Text>
 						</View>
 					),
@@ -112,6 +128,27 @@ const StackNavigator = () => {
 				component={ResultsScreen}
 				options={{
 					headerShown: false,
+				}}
+			/>
+			<Stack.Screen
+				name='Wallet'
+				component={WalletScreen}
+				options={{
+					title: 'My Wallet',
+				}}
+			/>
+			<Stack.Screen
+				name='Auth'
+				component={AuthScreen}
+				options={{
+					headerShown: false,
+				}}
+			/>
+			<Stack.Screen
+				name='History'
+				component={HistoryScreen}
+				options={{
+					title: 'Transaction History',
 				}}
 			/>
 			<Stack.Screen

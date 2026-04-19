@@ -7,6 +7,7 @@ import {
 	ImageBackground,
 	TouchableOpacity,
 	ActivityIndicator,
+	Platform,
 } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -30,6 +31,8 @@ import Marquee from '../../components/marquee';
 import { roundTimeToSlot } from '../../utils/roundTimeToSlot';
 import { getNextIntervalTime } from '../../utils/getNextIntervalTime';
 import { fetchMinidiswarData } from '../../utils/Apicall/fetchMinidiswarData';
+import LotteryView from './LotteryView';
+import SpinWheelView from './SpinWheelView';
 
 // momentnow will be calculated inside component to ensure it updates
 
@@ -426,6 +429,7 @@ const HomeScreen = () => {
 
 	// State for Minidiswar data from specific API
 	const [minidiswarData, setMinidiswarData] = React.useState(null);
+	const [activeTab, setActiveTab] = React.useState('Minidiswar');
 
 	// Create a unique key from data to force FlatList updates
 	// This ensures Minidiswar data updates when new data arrives
@@ -841,6 +845,23 @@ const HomeScreen = () => {
 					</View>
 				)}
 
+				<View style={styles.tabContainer}>
+					<TouchableOpacity style={[styles.tabBtn, activeTab === 'Minidiswar' && styles.tabBtnActive]} onPress={() => setActiveTab('Minidiswar')}>
+						<Text style={[styles.tabText, activeTab === 'Minidiswar' && styles.tabTextActive]}>MiniDiswar</Text>
+					</TouchableOpacity>
+					<TouchableOpacity style={[styles.tabBtn, activeTab === 'Lottery' && styles.tabBtnActive]} onPress={() => setActiveTab('Lottery')}>
+						<Text style={[styles.tabText, activeTab === 'Lottery' && styles.tabTextActive]}>Lottery</Text>
+					</TouchableOpacity>
+					<TouchableOpacity style={[styles.tabBtn, activeTab === 'Spin Wheel' && styles.tabBtnActive]} onPress={() => setActiveTab('Spin Wheel')}>
+						<Text style={[styles.tabText, activeTab === 'Spin Wheel' && styles.tabTextActive]}>Spin Wheel</Text>
+					</TouchableOpacity>
+				</View>
+
+				{activeTab === 'Lottery' ? <LotteryView /> : null}
+				{activeTab === 'Spin Wheel' ? <SpinWheelView /> : null}
+
+				{activeTab === 'Minidiswar' && (
+					<>
 				{/* Top Minidiswar Box */}
 				{(() => {
 					const { topResult, nextResultTime } = minidiswarBoxData;
@@ -911,17 +932,13 @@ const HomeScreen = () => {
 					extraData={dataKey}
 					numColumns={2}
 					contentContainerStyle={{ paddingBottom: 30 }}
-					initialNumToRender={4}
-					windowSize={5}
-					removeClippedSubviews={true}
-					maxToRenderPerBatch={4}
+					initialNumToRender={6}
+					windowSize={10}
+					removeClippedSubviews={Platform.OS === 'ios'}
+					maxToRenderPerBatch={8}
 					updateCellsBatchingPeriod={50}
-					getItemLayout={(_, index) => ({
-						length: 166,
-						offset: 166 * Math.floor(index / 2),
-						index,
-					})}
 				/>
+				</>)}
 			</SafeAreaView>
 		</SafeAreaProvider>
 	);
@@ -933,6 +950,34 @@ const styles = StyleSheet.create({
 		backgroundColor: '#0a1628',
 		paddingHorizontal: 10,
 		paddingTop: 6,
+	},
+	tabContainer: {
+		flexDirection: 'row',
+		backgroundColor: '#0f1f2e',
+		borderRadius: 10,
+		borderWidth: 1,
+		borderColor: 'rgba(0, 245, 212, 0.35)',
+		padding: 4,
+		marginBottom: 12,
+		justifyContent: 'space-between',
+	},
+	tabBtn: {
+		flex: 1,
+		paddingVertical: 10,
+		alignItems: 'center',
+		borderRadius: 6,
+	},
+	tabBtnActive: {
+		backgroundColor: 'rgba(0, 245, 212, 0.15)',
+	},
+	tabText: {
+		color: 'rgba(255,255,255,0.6)',
+		fontWeight: '600',
+		fontSize: 14,
+	},
+	tabTextActive: {
+		color: '#7fffd4',
+		fontWeight: 'bold',
 	},
 	tickerBar: {
 		width: '100%',

@@ -55,6 +55,15 @@ const CustomDrawer = (props) => {
 				<Text style={styles.chevron}>›</Text>
 			</TouchableOpacity>
 
+			<TouchableOpacity
+				style={styles.homeRow}
+				activeOpacity={0.85}
+				onPress={() => navigation.navigate('History')}>
+				<View style={[styles.homeIcon, { backgroundColor: '#ff9800' }]} />
+				<Text style={styles.homeLabel}>History & Transactions</Text>
+				<Text style={styles.chevron}>›</Text>
+			</TouchableOpacity>
+
 			<Text style={styles.sectionLabel}>Categories</Text>
 
 			{loading ? (
